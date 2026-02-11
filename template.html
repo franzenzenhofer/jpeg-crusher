@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JPEG Crusher — Compression Demo</title>
+<style>
+:root{--accent:#e94560;--bg:#09090b;--card:#141416;--border:#222;--text:#e0e0e0;--muted:#777;--green:#22c55e}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Inter',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
+header{padding:1.25rem 2rem;text-align:center;background:linear-gradient(180deg,#13131a,var(--bg));border-bottom:1px solid var(--border)}
+header h1{font-size:1.6rem;font-weight:800;letter-spacing:-.02em}
+header h1 span{background:linear-gradient(90deg,var(--accent),#ff8a80);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header p{color:var(--muted);font-size:.85rem;margin-top:.2rem}
+.ctrl{position:sticky;top:0;z-index:100;background:rgba(9,9,11,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:.75rem 1.5rem}
+.ctrl-inner{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:.6rem}
+.ctrl-row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;justify-content:center}
+.slider-wrap{display:flex;align-items:center;gap:.75rem;flex:1;max-width:500px}
+.slider-wrap label{font-size:.8rem;color:var(--muted);white-space:nowrap;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+input[type=range]{-webkit-appearance:none;flex:1;height:6px;background:#222;border-radius:3px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;background:#fff;border:2px solid var(--accent);border-radius:50%;cursor:pointer;box-shadow:0 0 10px rgba(233,69,96,.4);transition:transform .15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
+.pill{background:var(--accent);color:#fff;padding:4px 12px;border-radius:16px;font-size:.78rem;font-weight:700;min-width:140px;text-align:center;white-space:nowrap}
+.tabs{display:flex;gap:4px;background:#1a1a1e;border-radius:8px;padding:3px}
+.tabs button{background:transparent;color:var(--muted);border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:.78rem;font-weight:600;transition:all .2s;white-space:nowrap}
+.tabs button.on{background:var(--accent);color:#fff}
+.tabs button:hover:not(.on){color:#fff;background:#2a2a2e}
+.play-btn{background:#1a1a1e;border:1px solid var(--border);color:var(--muted);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:.78rem;transition:all .2s;display:flex;align-items:center;gap:4px}
+.play-btn:hover{border-color:var(--accent);color:#fff}
+.play-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.stats{display:flex;gap:1.5rem;justify-content:center;align-items:center;font-size:.8rem}
+.stat{display:flex;align-items:center;gap:.4rem}
+.stat .dot{width:8px;height:8px;border-radius:50%}
+.stat .val{font-weight:700}
+.stat.orig .dot{background:#3b82f6}.stat.orig .val{color:#3b82f6}
+.stat.comp .dot{background:var(--accent)}.stat.comp .val{color:var(--accent)}
+.stat.ratio .dot{background:var(--green)}.stat.ratio .val{color:var(--green);font-size:1rem}
+.main{max-width:1400px;margin:0 auto;padding:1rem}
+canvas{display:block;border-radius:8px}
+.v-pipeline{display:grid;grid-template-columns:1fr auto 1fr;gap:0;background:var(--card);border-radius:12px;border:1px solid var(--border);overflow:hidden}
+.v-pipeline .panel{display:flex;flex-direction:column}
+.v-pipeline .panel-canvas{flex:1;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden;min-height:280px}
+.v-pipeline .panel-canvas canvas{width:100%;height:auto}
+.v-pipeline .panel-foot{padding:.5rem .75rem;text-align:center;font-size:.75rem;color:var(--muted);border-top:1px solid var(--border);background:var(--card)}
+.v-pipeline .panel-foot strong{color:var(--text);font-size:.8rem;display:block}
+.v-pipeline .mid{display:flex;align-items:stretch}
+.v-pipeline .arrow{display:flex;align-items:center;justify-content:center;padding:0 .4rem;font-size:1.8rem;color:var(--accent);background:var(--card)}
+.v-pipeline .tiny-col{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1rem 1.5rem;background:#0f0f13;min-width:140px;gap:.5rem}
+.v-pipeline .tiny-col canvas{image-rendering:pixelated;border:2px solid #333;border-radius:4px;background:#1a1a1e}
+.v-pipeline .tiny-col .info{text-align:center}
+.v-pipeline .tiny-col .info .b{color:var(--accent);font-weight:800;font-size:1rem}
+.v-pipeline .tiny-col .info .d{color:var(--muted);font-size:.7rem}
+.v-compare{position:relative;border-radius:12px;border:1px solid var(--border);overflow:hidden;cursor:col-resize;background:#000}
+.v-compare canvas{display:block;width:100%;height:auto}
+.v-compare .overlay{position:absolute;top:0;left:0;bottom:0;overflow:hidden}
+.v-compare .overlay canvas{display:block;height:100%;width:auto}
+.v-compare .divider{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:5}
+.v-compare .divider::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:32px;height:32px;background:var(--accent);border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.v-compare .divider::before{content:'\2039\203A';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;font-size:12px;letter-spacing:4px;z-index:1;font-weight:700}
+.v-compare .tag{position:absolute;top:10px;padding:4px 10px;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;font-size:.72rem;font-weight:600;backdrop-filter:blur(4px);z-index:3}
+.v-compare .tag.l{left:10px}.v-compare .tag.r{right:10px}
+.v-single{border-radius:12px;border:1px solid var(--border);overflow:hidden;background:#000}
+.v-single canvas{display:block;width:100%;height:auto}
+.v-single .foot{padding:.5rem 1rem;text-align:center;font-size:.8rem;color:var(--muted);background:var(--card);border-top:1px solid var(--border)}
+.v-single .foot strong{color:var(--text)}
+.v-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:1rem}
+.v-grid .gcard{background:var(--card);border-radius:10px;border:1px solid var(--border);overflow:hidden;transition:border-color .2s}
+.v-grid .gcard:hover{border-color:var(--accent)}
+.v-grid .gcard .gtop{display:grid;grid-template-columns:1fr 60px 1fr;align-items:stretch}
+.v-grid .gcard .gtop .gi{background:#000;display:flex;align-items:center;overflow:hidden}
+.v-grid .gcard .gtop .gi canvas{width:100%;height:auto;display:block}
+.v-grid .gcard .gtop .gm{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0f0f13;gap:2px;font-size:.65rem;color:var(--muted)}
+.v-grid .gcard .gtop .gm canvas{image-rendering:pixelated;border:1px solid #333;border-radius:2px}
+.v-grid .gcard .gtop .gm .gb{color:var(--accent);font-weight:700;font-size:.75rem}
+.v-grid .gcard .gbot{padding:.6rem .8rem;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border)}
+.v-grid .gcard .gbot h3{font-size:.8rem}
+.v-grid .gcard .gbot .gs{color:var(--accent);font-weight:700;font-size:.8rem}
+.keys{text-align:center;padding:.5rem;font-size:.7rem;color:#444}
+.keys kbd{background:#1a1a1e;padding:1px 6px;border-radius:3px;border:1px solid #333;font-family:inherit;color:#666}
+.view{display:none;animation:fadeIn .25s ease}.view.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<header>
+<h1><span>JPEG Compression</span>: Shrink &amp; Restore</h1>
+<p>Original &rarr; Shrink to tiny JPEG &rarr; Blow back up to original size</p>
+</header>
+<div class="ctrl"><div class="ctrl-inner">
+<div class="ctrl-row">
+  <div class="slider-wrap">
+    <label>Destroy</label>
+    <input type="range" id="sl" min="0" max="5" value="0">
+    <span class="pill" id="pill"></span>
+  </div>
+  <button class="play-btn" id="playBtn">&#9654; Auto</button>
+  <div class="tabs" id="tabs">
+    <button class="on" data-v="0">Pipeline</button>
+    <button data-v="1">Compare</button>
+    <button data-v="2">Restored</button>
+    <button data-v="3">Original</button>
+    <button data-v="4">Grid</button>
+  </div>
+</div>
+<div class="stats">
+  <div class="stat orig"><div class="dot"></div><span>Original:</span><span class="val" id="s-orig"></span></div>
+  <div class="stat comp"><div class="dot"></div><span>Compressed:</span><span class="val" id="s-comp"></span></div>
+  <div class="stat ratio"><div class="dot"></div><span class="val" id="s-ratio"></span><span>smaller</span></div>
+</div>
+</div></div>
+<div class="main">
+  <div class="view active" id="v0">
+    <div class="v-pipeline">
+      <div class="panel"><div class="panel-canvas"><canvas id="c-orig"></canvas></div><div class="panel-foot"><strong>Original</strong>{{ORIG_DIMS}} &bull; {{ORIG_KB}}</div></div>
+      <div class="mid">
+        <div class="arrow">&rarr;</div>
+        <div class="tiny-col"><canvas id="c-tiny"></canvas><div class="info"><div class="b" id="t-bytes"></div><div class="d" id="t-dims"></div></div></div>
+        <div class="arrow">&rarr;</div>
+      </div>
+      <div class="panel"><div class="panel-canvas"><canvas id="c-up"></canvas></div><div class="panel-foot"><strong>Restored</strong><span id="up-label"></span></div></div>
+    </div>
+  </div>
+  <div class="view" id="v1">
+    <div class="v-compare" id="cmp">
+      <canvas id="c-cmp-r"></canvas>
+      <div class="overlay" id="cmp-ov"><canvas id="c-cmp-l"></canvas></div>
+      <div class="divider" id="cmp-div"></div>
+      <div class="tag l">Original</div>
+      <div class="tag r" id="cmp-tag-r"></div>
+    </div>
+  </div>
+  <div class="view" id="v2">
+    <div class="v-single"><canvas id="c-rest"></canvas><div class="foot"><strong id="rest-label"></strong></div></div>
+  </div>
+  <div class="view" id="v3">
+    <div class="v-single"><canvas id="c-origonly"></canvas><div class="foot"><strong>Original</strong> {{ORIG_DIMS}} &bull; {{ORIG_KB}}</div></div>
+  </div>
+  <div class="view" id="v4"><div class="v-grid" id="grid"></div></div>
+  <div class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> less / more &middot; <kbd>1</kbd>-<kbd>5</kbd> views &middot; <kbd>Space</kbd> auto-play</div>
+</div>
+<script>
+const OW={{OW}},OH={{OH}},ORIG_BYTES={{ORIG_BYTES}};
+const ORIG_B64="data:image/jpeg;base64,{{ORIG_B64}}";
+const STEPS={{STEPS_JSON}};
+const origImg=new Image();
+origImg.src=ORIG_B64;
+const tinyImgs=STEPS.map(function(s){const i=new Image();i.src="data:image/jpeg;base64,"+s.b64;return i});
+const cOrig=document.getElementById('c-orig');
+const cTiny=document.getElementById('c-tiny');
+const cUp=document.getElementById('c-up');
+const cCmpR=document.getElementById('c-cmp-r');
+const cCmpL=document.getElementById('c-cmp-l');
+const cRest=document.getElementById('c-rest');
+const cOrigOnly=document.getElementById('c-origonly');
+
+function sz(c,w,h){c.width=w;c.height=h}
+[cOrig,cUp,cCmpR,cCmpL,cRest,cOrigOnly].forEach(function(c){sz(c,OW,OH)});
+
+origImg.onload=function(){
+  [cOrig,cCmpL,cOrigOnly].forEach(function(c){c.getContext('2d').drawImage(origImg,0,0,OW,OH)});
+  update(0);
+  buildGrid();
+};
+
+function drawUp(cv,img){
+  var x=cv.getContext('2d');
+  x.imageSmoothingEnabled=true;
+  x.imageSmoothingQuality='low';
+  x.clearRect(0,0,OW,OH);
+  x.drawImage(img,0,0,OW,OH);
+}
+
+var cur=0,curView=0,playing=false,timer=null;
+var sl=document.getElementById('sl');
+var pill=document.getElementById('pill');
+var sO=document.getElementById('s-orig');
+var sC=document.getElementById('s-comp');
+var sR=document.getElementById('s-ratio');
+
+function fmt(b){return b>=1024?(b/1024).toFixed(0)+'KB':b+' bytes'}
+
+function update(i){
+  cur=i;
+  var s=STEPS[i];
+  pill.textContent=s.name+' ('+fmt(s.bytes)+')';
+  sO.textContent=fmt(ORIG_BYTES);
+  sC.textContent=fmt(s.bytes);
+  sR.textContent=Math.round(ORIG_BYTES/s.bytes)+'\u00D7';
+  var sc=Math.max(2,Math.round(120/s.w));
+  sz(cTiny,s.w*sc,s.h*sc);
+  var tc=cTiny.getContext('2d');
+  tc.imageSmoothingEnabled=false;
+  tc.drawImage(tinyImgs[i],0,0,s.w*sc,s.h*sc);
+  document.getElementById('t-bytes').textContent=fmt(s.bytes);
+  document.getElementById('t-dims').textContent=s.w+'\u00D7'+s.h+' px';
+  document.getElementById('up-label').textContent=OW+'\u00D7'+OH+' from '+fmt(s.bytes);
+  drawUp(cUp,tinyImgs[i]);
+  drawUp(cCmpR,tinyImgs[i]);
+  drawUp(cRest,tinyImgs[i]);
+  document.getElementById('cmp-tag-r').textContent=s.name;
+  document.getElementById('rest-label').textContent='Restored from '+s.name+' ('+fmt(s.bytes)+')';
+}
+
+sl.addEventListener('input',function(){update(+this.value)});
+
+var tabBtns=document.querySelectorAll('.tabs button');
+tabBtns.forEach(function(b){b.addEventListener('click',function(){setView(+this.dataset.v)})});
+
+function setView(v){
+  curView=v;
+  for(var i=0;i<5;i++){
+    document.getElementById('v'+i).classList.toggle('active',i===v);
+    tabBtns[i].classList.toggle('on',i===v);
+  }
+  if(v===1)initCmp();
+}
+
+var cmpEl=document.getElementById('cmp');
+var cmpOv=document.getElementById('cmp-ov');
+var cmpDiv=document.getElementById('cmp-div');
+var drag=false;
+
+function initCmp(){
+  cCmpL.style.width=cmpEl.getBoundingClientRect().width+'px';
+  setCmpPos(50);
+}
+
+function setCmpPos(p){cmpOv.style.width=p+'%';cmpDiv.style.left=p+'%'}
+
+cmpEl.addEventListener('mousedown',function(e){drag=true;hCmp(e)});
+document.addEventListener('mousemove',function(e){if(drag)hCmp(e)});
+document.addEventListener('mouseup',function(){drag=false});
+cmpEl.addEventListener('touchstart',function(e){drag=true;hCmp(e.touches[0])},{passive:true});
+document.addEventListener('touchmove',function(e){if(drag){e.preventDefault();hCmp(e.touches[0])}},{passive:false});
+document.addEventListener('touchend',function(){drag=false});
+
+function hCmp(e){
+  var r=cmpEl.getBoundingClientRect();
+  setCmpPos(Math.max(0,Math.min(100,((e.clientX-r.left)/r.width)*100)));
+}
+
+new ResizeObserver(function(){
+  if(curView===1)cCmpL.style.width=cmpEl.getBoundingClientRect().width+'px';
+}).observe(cmpEl);
+
+document.getElementById('playBtn').addEventListener('click',togglePlay);
+
+function togglePlay(){
+  playing=!playing;
+  var b=document.getElementById('playBtn');
+  b.classList.toggle('active',playing);
+  b.textContent=playing?'\u25A0 Stop':'\u25B6 Auto';
+  if(playing){startPlay()}else{stopPlay()}
+}
+
+function startPlay(){
+  stopPlay();
+  timer=setInterval(function(){
+    var n=(cur+1)%STEPS.length;
+    sl.value=n;
+    update(n);
+  },1200);
+}
+
+function stopPlay(){if(timer){clearInterval(timer);timer=null}}
+
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();var n=Math.min(cur+1,STEPS.length-1);sl.value=n;update(n)}
+  if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();var n2=Math.max(cur-1,0);sl.value=n2;update(n2)}
+  if(e.key===' '){e.preventDefault();togglePlay()}
+  if(e.key>='1'&&e.key<='5')setView(+e.key-1);
+});
+
+function buildGrid(){
+  var g=document.getElementById('grid');
+  while(g.firstChild)g.removeChild(g.firstChild);
+  STEPS.forEach(function(s,i){
+    var card=document.createElement('div');
+    card.className='gcard';
+
+    var gtop=document.createElement('div');
+    gtop.className='gtop';
+
+    var gi1=document.createElement('div');
+    gi1.className='gi';
+    var cO=document.createElement('canvas');
+    sz(cO,OW,OH);
+    cO.getContext('2d').drawImage(origImg,0,0,OW,OH);
+    gi1.appendChild(cO);
+
+    var gm=document.createElement('div');
+    gm.className='gm';
+    var sc=Math.max(2,Math.round(40/s.w));
+    var cT=document.createElement('canvas');
+    sz(cT,s.w*sc,s.h*sc);
+    var tx=cT.getContext('2d');
+    tx.imageSmoothingEnabled=false;
+    tx.drawImage(tinyImgs[i],0,0,s.w*sc,s.h*sc);
+    cT.style.imageRendering='pixelated';
+    gm.appendChild(cT);
+    var gb=document.createElement('div');
+    gb.className='gb';
+    gb.textContent=fmt(s.bytes);
+    gm.appendChild(gb);
+
+    var gi2=document.createElement('div');
+    gi2.className='gi';
+    var cU=document.createElement('canvas');
+    sz(cU,OW,OH);
+    drawUp(cU,tinyImgs[i]);
+    gi2.appendChild(cU);
+
+    gtop.appendChild(gi1);
+    gtop.appendChild(gm);
+    gtop.appendChild(gi2);
+
+    var gbot=document.createElement('div');
+    gbot.className='gbot';
+    var h3=document.createElement('h3');
+    h3.textContent=s.name;
+    var gs=document.createElement('span');
+    gs.className='gs';
+    gs.textContent=Math.round(ORIG_BYTES/s.bytes)+'\u00D7 smaller';
+    gbot.appendChild(h3);
+    gbot.appendChild(gs);
+
+    card.appendChild(gtop);
+    card.appendChild(gbot);
+    g.appendChild(card);
+  });
+}
+</script>
+</body>
+</html>
